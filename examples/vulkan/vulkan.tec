@@ -1,0 +1,24 @@
+// vulkan.tec - Vulkan triangle demo bindings for Techlang
+//
+// Raw Vulkan functions take pointers to deeply nested C structs
+// (VkInstanceCreateInfo, VkSwapchainCreateInfoKHR, VkGraphicsPipelineCreateInfo,
+// ...) that techlang's struct system cannot lay out or pass to extern C
+// functions. So unlike glfw.tec, this does NOT bind the raw Vulkan API
+// 1:1 - instead it wraps a small C runtime (vulkan_runtime.c) that does all
+// of the instance/device/swapchain/pipeline setup internally, and exposes
+// just the handful of calls needed to get a triangle on screen.
+//
+// Usage:
+//   1. Create a window with glfw.tec first (see examples/vulkan).
+//   2. vk_init(window) - one-time setup. Returns a VulkanInitResult (see
+//      vulkan_constants.tec); VK_INIT_OK means success.
+//   3. Call vk_draw_frame() once per iteration of your event loop.
+//   4. Call vk_wait_idle() before destroying the window/exiting.
+//   5. Call vk_cleanup() to release all Vulkan resources.
+//
+// Compile with: techlang main.tec -c vulkan_runtime.c -l glfw -l vulkan -o app
+
+function vk_init(any window) returns int extern "tec_vk_init";
+function vk_draw_frame() returns none extern "tec_vk_draw_frame";
+function vk_wait_idle() returns none extern "tec_vk_wait_idle";
+function vk_cleanup() returns none extern "tec_vk_cleanup";

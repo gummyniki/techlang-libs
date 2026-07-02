@@ -1,0 +1,626 @@
+// triangle.tec - a Vulkan "hello triangle" using DIRECT bindings to the
+// real Vulkan C ABI (no C shim). Every VkXxxCreateInfo struct is a real
+// Techlang struct (see vulkan_types.tec) filled in field-by-field and
+// passed to libvulkan.so via .address, exactly like a C caller would.
+//
+// Architecture mirrors the earlier C-shim demo: command buffers are
+// pre-recorded once (the triangle's vertices/colors are hardcoded in the
+// vertex shader, so no vertex buffers are needed), and window resizing is
+// not handled - the swapchain is sized once at startup.
+//
+// Compile with:
+//   techlang triangle.tec -l glfw -l vulkan -o triangle
+
+!import(std.tec) as std;
+!import(glfw.tec) as glfw;
+!import(glfw_constants.tec) as glfwk;
+!import(vulkan.tec) as vk;
+!import(vulkan_constants.tec) as vkc;
+!import(libc.tec) as libc;
+
+function main() returns none {
+    if (glfw.glfwInit() == 0) {
+        std.print("Failed to init GLFW!\n");
+        std.exit(1);
+    }
+
+    glfw.glfwWindowHint(CLIENT_API, NO_API);
+    any window = glfw.glfwCreateWindow(800, 600, "Techlang Vulkan Direct Triangle", 0, 0);
+    if (window == 0) {
+        std.print("Failed to create window!\n");
+        std.exit(1);
+    }
+
+    // ---- instance ----
+    vk_application_info appInfo;
+    appInfo.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO;
+    appInfo.pApplicationName = "Techlang Vulkan Direct Demo";
+    appInfo.applicationVersion = VK_API_VERSION_1_0;
+    appInfo.pEngineName = "Techlang Engine";
+    appInfo.engineVersion = VK_API_VERSION_1_0;
+    appInfo.apiVersion = VK_API_VERSION_1_0;
+
+    int extCount = 0;
+    any glfwExtensions = glfw.glfwGetRequiredInstanceExtensions(extCount.address);
+
+    vk_instance_create_info instInfo;
+    instInfo.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO;
+    instInfo.pApplicationInfo = appInfo.address;
+    instInfo.enabledExtensionCount = extCount;
+    instInfo.ppEnabledExtensionNames = glfwExtensions;
+
+    any instance = 0;
+    int result = vk.vkCreateInstance(instInfo.address, 0, instance.address);
+    if (result != VK_SUCCESS) {
+        std.print("Failed to create Vulkan instance!\n");
+        std.exit(1);
+    }
+    std.print("Instance created.\n");
+
+    // ---- surface ----
+    any surface = 0;
+    result = glfw.glfwCreateWindowSurface(instance, window, 0, surface.address);
+    if (result != VK_SUCCESS) {
+        std.print("Failed to create surface!\n");
+        std.exit(1);
+    }
+    std.print("Surface created.\n");
+
+    // ---- pick physical device + queue families ----
+    int deviceCount = 0;
+    vk.vkEnumeratePhysicalDevices(instance, deviceCount.address, 0);
+    if (deviceCount == 0) {
+        std.print("No Vulkan-capable GPU found!\n");
+        std.exit(1);
+    }
+    any* devices = libc.malloc(deviceCount * 8);
+    vk.vkEnumeratePhysicalDevices(instance, deviceCount.address, devices);
+
+    any physicalDevice = 0;
+    int graphicsFamily = -1;
+    int presentFamily = -1;
+
+    int d = 0;
+    while (d < deviceCount) {
+        any candidate = devices[d];
+
+        int queueFamilyCount = 0;
+        vk.vkGetPhysicalDeviceQueueFamilyProperties(candidate, queueFamilyCount.address, 0);
+        vk_queue_family_properties* queueFamilies = libc.malloc(queueFamilyCount * 24);
+        vk.vkGetPhysicalDeviceQueueFamilyProperties(candidate, queueFamilyCount.address, queueFamilies);
+
+        int gFam = -1;
+        int pFam = -1;
+
+        int i = 0;
+        while (i < queueFamilyCount) {
+            if (gFam == -1 && (queueFamilies[i].queueFlags & VK_QUEUE_GRAPHICS_BIT) != 0) {
+                gFam = i;
+            }
+
+            int presentSupport = 0;
+            vk.vkGetPhysicalDeviceSurfaceSupportKHR(candidate, i, surface, presentSupport.address);
+            if (pFam == -1 && presentSupport != 0) {
+                pFam = i;
+            }
+
+            i += 1;
+        }
+
+        libc.free(queueFamilies);
+
+        if (physicalDevice == 0 && gFam != -1 && pFam != -1) {
+            physicalDevice = candidate;
+            graphicsFamily = gFam;
+            presentFamily = pFam;
+        }
+
+        d += 1;
+    }
+    libc.free(devices);
+
+    if (physicalDevice == 0) {
+        std.print("No suitable GPU/queue families found!\n");
+        std.exit(1);
+    }
+    std.print("Physical device selected.\n");
+
+    // ---- logical device + queues ----
+    float priority = 1.0;
+
+    vk_device_queue_create_info queueInfo0;
+    queueInfo0.sType = VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO;
+    queueInfo0.queueFamilyIndex = graphicsFamily;
+    queueInfo0.queueCount = 1;
+    queueInfo0.pQueuePriorities = priority.address;
+
+    vk_device_queue_create_info queueInfo1;
+    queueInfo1.sType = VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO;
+    queueInfo1.queueFamilyIndex = presentFamily;
+    queueInfo1.queueCount = 1;
+    queueInfo1.pQueuePriorities = priority.address;
+
+    vk_device_queue_create_info[] queueInfos = {queueInfo0, queueInfo1};
+    int queueCreateCount = 1;
+    if (presentFamily != graphicsFamily) {
+        queueCreateCount = 2;
+    }
+
+    string[] deviceExtensions = {"VK_KHR_swapchain"};
+
+    vk_device_create_info deviceInfo;
+    deviceInfo.sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO;
+    deviceInfo.pQueueCreateInfos = queueInfos;
+    deviceInfo.queueCreateInfoCount = queueCreateCount;
+    deviceInfo.enabledExtensionCount = 1;
+    deviceInfo.ppEnabledExtensionNames = deviceExtensions;
+    deviceInfo.pEnabledFeatures = 0;
+
+    any device = 0;
+    result = vk.vkCreateDevice(physicalDevice, deviceInfo.address, 0, device.address);
+    if (result != VK_SUCCESS) {
+        std.print("Failed to create logical device!\n");
+        std.exit(1);
+    }
+
+    any graphicsQueue = 0;
+    vk.vkGetDeviceQueue(device, graphicsFamily, 0, graphicsQueue.address);
+    any presentQueue = 0;
+    vk.vkGetDeviceQueue(device, presentFamily, 0, presentQueue.address);
+    std.print("Logical device created.\n");
+
+    // ---- swapchain ----
+    vk_surface_capabilities capabilities;
+    vk.vkGetPhysicalDeviceSurfaceCapabilitiesKHR(physicalDevice, surface, capabilities.address);
+
+    int formatCount = 0;
+    vk.vkGetPhysicalDeviceSurfaceFormatsKHR(physicalDevice, surface, formatCount.address, 0);
+    vk_surface_format* formats = libc.malloc(formatCount * 8);
+    vk.vkGetPhysicalDeviceSurfaceFormatsKHR(physicalDevice, surface, formatCount.address, formats);
+
+    int chosenFormat = formats[0].format;
+    int chosenColorSpace = formats[0].colorSpace;
+    int foundFormat = 0;
+    int fi = 0;
+    while (fi < formatCount) {
+        if (foundFormat == 0 && formats[fi].format == VK_FORMAT_B8G8R8A8_SRGB && formats[fi].colorSpace == VK_COLOR_SPACE_SRGB_NONLINEAR_KHR) {
+            chosenFormat = formats[fi].format;
+            chosenColorSpace = formats[fi].colorSpace;
+            foundFormat = 1;
+        }
+        fi += 1;
+    }
+    libc.free(formats);
+
+    int presentModeCount = 0;
+    vk.vkGetPhysicalDeviceSurfacePresentModesKHR(physicalDevice, surface, presentModeCount.address, 0);
+    int* presentModes = libc.malloc(presentModeCount * 4);
+    vk.vkGetPhysicalDeviceSurfacePresentModesKHR(physicalDevice, surface, presentModeCount.address, presentModes);
+
+    int chosenPresentMode = VK_PRESENT_MODE_FIFO_KHR;
+    int pmi = 0;
+    while (pmi < presentModeCount) {
+        if (presentModes[pmi] == VK_PRESENT_MODE_MAILBOX_KHR) {
+            chosenPresentMode = VK_PRESENT_MODE_MAILBOX_KHR;
+        }
+        pmi += 1;
+    }
+    libc.free(presentModes);
+
+    int extentWidth = capabilities.currentExtent.width;
+    int extentHeight = capabilities.currentExtent.height;
+    if (extentWidth == 0xFFFFFFFF) {
+        int fbWidth = 0;
+        int fbHeight = 0;
+        glfw.glfwGetFramebufferSize(window, fbWidth.address, fbHeight.address);
+        extentWidth = fbWidth;
+        extentHeight = fbHeight;
+    }
+
+    int imageCount = capabilities.minImageCount + 1;
+    if (capabilities.maxImageCount > 0 && imageCount > capabilities.maxImageCount) {
+        imageCount = capabilities.maxImageCount;
+    }
+
+    int[] qfIndices = {graphicsFamily, presentFamily};
+
+    vk_swapchain_create_info swapInfo;
+    swapInfo.sType = VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR;
+    swapInfo.surface = surface;
+    swapInfo.minImageCount = imageCount;
+    swapInfo.imageFormat = chosenFormat;
+    swapInfo.imageColorSpace = chosenColorSpace;
+    swapInfo.imageExtent.width = extentWidth;
+    swapInfo.imageExtent.height = extentHeight;
+    swapInfo.imageArrayLayers = 1;
+    swapInfo.imageUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
+    if (graphicsFamily != presentFamily) {
+        swapInfo.imageSharingMode = VK_SHARING_MODE_CONCURRENT;
+        swapInfo.queueFamilyIndexCount = 2;
+        swapInfo.pQueueFamilyIndices = qfIndices;
+    } else {
+        swapInfo.imageSharingMode = VK_SHARING_MODE_EXCLUSIVE;
+    }
+    swapInfo.preTransform = capabilities.currentTransform;
+    swapInfo.compositeAlpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR;
+    swapInfo.presentMode = chosenPresentMode;
+    swapInfo.clipped = VK_TRUE;
+    swapInfo.oldSwapchain = 0;
+
+    any swapchain = 0;
+    result = vk.vkCreateSwapchainKHR(device, swapInfo.address, 0, swapchain.address);
+    if (result != VK_SUCCESS) {
+        std.print("Failed to create swapchain!\n");
+        std.exit(1);
+    }
+    std.print("Swapchain created.\n");
+
+    vk.vkGetSwapchainImagesKHR(device, swapchain, imageCount.address, 0);
+    any* images = libc.malloc(imageCount * 8);
+    vk.vkGetSwapchainImagesKHR(device, swapchain, imageCount.address, images);
+
+    any* imageViews = libc.malloc(imageCount * 8);
+    int vi = 0;
+    while (vi < imageCount) {
+        vk_image_view_create_info viewInfo;
+        viewInfo.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
+        viewInfo.image = images[vi];
+        viewInfo.viewType = VK_IMAGE_VIEW_TYPE_2D;
+        viewInfo.format = chosenFormat;
+        viewInfo.components.r = VK_COMPONENT_SWIZZLE_IDENTITY;
+        viewInfo.components.g = VK_COMPONENT_SWIZZLE_IDENTITY;
+        viewInfo.components.b = VK_COMPONENT_SWIZZLE_IDENTITY;
+        viewInfo.components.a = VK_COMPONENT_SWIZZLE_IDENTITY;
+        viewInfo.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+        viewInfo.subresourceRange.baseMipLevel = 0;
+        viewInfo.subresourceRange.levelCount = 1;
+        viewInfo.subresourceRange.baseArrayLayer = 0;
+        viewInfo.subresourceRange.layerCount = 1;
+
+        any view = 0;
+        vk.vkCreateImageView(device, viewInfo.address, 0, view.address);
+        imageViews[vi] = view;
+
+        vi += 1;
+    }
+    std.print("Image views created.\n");
+
+    // ---- render pass ----
+    vk_attachment_description colorAttachment;
+    colorAttachment.format = chosenFormat;
+    colorAttachment.samples = VK_SAMPLE_COUNT_1_BIT;
+    colorAttachment.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
+    colorAttachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+    colorAttachment.stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+    colorAttachment.stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+    colorAttachment.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+    colorAttachment.finalLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
+
+    vk_attachment_reference colorRef;
+    colorRef.attachment = 0;
+    colorRef.layout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+
+    vk_subpass_description subpass;
+    subpass.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS;
+    subpass.colorAttachmentCount = 1;
+    subpass.pColorAttachments = colorRef.address;
+
+    vk_subpass_dependency dependency;
+    dependency.srcSubpass = VK_SUBPASS_EXTERNAL;
+    dependency.dstSubpass = 0;
+    dependency.srcStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+    dependency.srcAccessMask = 0;
+    dependency.dstStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+    dependency.dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+
+    vk_render_pass_create_info renderPassInfo;
+    renderPassInfo.sType = VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO;
+    renderPassInfo.attachmentCount = 1;
+    renderPassInfo.pAttachments = colorAttachment.address;
+    renderPassInfo.subpassCount = 1;
+    renderPassInfo.pSubpasses = subpass.address;
+    renderPassInfo.dependencyCount = 1;
+    renderPassInfo.pDependencies = dependency.address;
+
+    any renderPass = 0;
+    result = vk.vkCreateRenderPass(device, renderPassInfo.address, 0, renderPass.address);
+    if (result != VK_SUCCESS) {
+        std.print("Failed to create render pass!\n");
+        std.exit(1);
+    }
+    std.print("Render pass created.\n");
+
+    // ---- shaders + graphics pipeline ----
+    any vertFile = libc.fopen("shaders/triangle.vert.spv", "rb");
+    libc.fseek(vertFile, 0, 2);
+    int64 vertSize = libc.ftell(vertFile);
+    libc.fseek(vertFile, 0, 0);
+    any vertCode = libc.malloc(vertSize);
+    libc.fread(vertCode, 1, vertSize, vertFile);
+    libc.fclose(vertFile);
+
+    any fragFile = libc.fopen("shaders/triangle.frag.spv", "rb");
+    libc.fseek(fragFile, 0, 2);
+    int64 fragSize = libc.ftell(fragFile);
+    libc.fseek(fragFile, 0, 0);
+    any fragCode = libc.malloc(fragSize);
+    libc.fread(fragCode, 1, fragSize, fragFile);
+    libc.fclose(fragFile);
+
+    vk_shader_module_create_info vertModuleInfo;
+    vertModuleInfo.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
+    vertModuleInfo.codeSize = vertSize;
+    vertModuleInfo.pCode = vertCode;
+    any vertModule = 0;
+    vk.vkCreateShaderModule(device, vertModuleInfo.address, 0, vertModule.address);
+
+    vk_shader_module_create_info fragModuleInfo;
+    fragModuleInfo.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
+    fragModuleInfo.codeSize = fragSize;
+    fragModuleInfo.pCode = fragCode;
+    any fragModule = 0;
+    vk.vkCreateShaderModule(device, fragModuleInfo.address, 0, fragModule.address);
+
+    libc.free(vertCode);
+    libc.free(fragCode);
+
+    if (vertModule == 0 || fragModule == 0) {
+        std.print("Failed to create shader modules!\n");
+        std.exit(1);
+    }
+    std.print("Shader modules created.\n");
+
+    vk_pipeline_shader_stage_create_info vertStage;
+    vertStage.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
+    vertStage.stage = VK_SHADER_STAGE_VERTEX_BIT;
+    vertStage.module = vertModule;
+    vertStage.pName = "main";
+
+    vk_pipeline_shader_stage_create_info fragStage;
+    fragStage.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
+    fragStage.stage = VK_SHADER_STAGE_FRAGMENT_BIT;
+    fragStage.module = fragModule;
+    fragStage.pName = "main";
+
+    vk_pipeline_shader_stage_create_info[] stages = {vertStage, fragStage};
+
+    vk_pipeline_vertex_input_state_create_info vertexInput;
+    vertexInput.sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;
+
+    vk_pipeline_input_assembly_state_create_info inputAssembly;
+    inputAssembly.sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO;
+    inputAssembly.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
+
+    vk_viewport viewport;
+    viewport.x = 0.0;
+    viewport.y = 0.0;
+    viewport.width = extentWidth as float;
+    viewport.height = extentHeight as float;
+    viewport.minDepth = 0.0;
+    viewport.maxDepth = 1.0;
+
+    vk_rect_2d scissor;
+    scissor.offset.x = 0;
+    scissor.offset.y = 0;
+    scissor.extent.width = extentWidth;
+    scissor.extent.height = extentHeight;
+
+    vk_pipeline_viewport_state_create_info viewportState;
+    viewportState.sType = VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO;
+    viewportState.viewportCount = 1;
+    viewportState.pViewports = viewport.address;
+    viewportState.scissorCount = 1;
+    viewportState.pScissors = scissor.address;
+
+    vk_pipeline_rasterization_state_create_info rasterizer;
+    rasterizer.sType = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO;
+    rasterizer.polygonMode = VK_POLYGON_MODE_FILL;
+    rasterizer.lineWidth = 1.0;
+    rasterizer.cullMode = VK_CULL_MODE_NONE;
+    rasterizer.frontFace = VK_FRONT_FACE_CLOCKWISE;
+
+    vk_pipeline_multisample_state_create_info multisampling;
+    multisampling.sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO;
+    multisampling.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
+    multisampling.minSampleShading = 1.0;
+
+    vk_pipeline_color_blend_attachment_state colorBlendAttachment;
+    colorBlendAttachment.colorWriteMask = VK_COLOR_COMPONENT_RGBA_BITS;
+    colorBlendAttachment.blendEnable = VK_FALSE;
+
+    vk_pipeline_color_blend_state_create_info colorBlending;
+    colorBlending.sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO;
+    colorBlending.attachmentCount = 1;
+    colorBlending.pAttachments = colorBlendAttachment.address;
+
+    vk_pipeline_layout_create_info layoutInfo;
+    layoutInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
+
+    any pipelineLayout = 0;
+    result = vk.vkCreatePipelineLayout(device, layoutInfo.address, 0, pipelineLayout.address);
+    if (result != VK_SUCCESS) {
+        std.print("Failed to create pipeline layout!\n");
+        std.exit(1);
+    }
+
+    vk_graphics_pipeline_create_info pipelineInfo;
+    pipelineInfo.sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO;
+    pipelineInfo.stageCount = 2;
+    pipelineInfo.pStages = stages;
+    pipelineInfo.pVertexInputState = vertexInput.address;
+    pipelineInfo.pInputAssemblyState = inputAssembly.address;
+    pipelineInfo.pViewportState = viewportState.address;
+    pipelineInfo.pRasterizationState = rasterizer.address;
+    pipelineInfo.pMultisampleState = multisampling.address;
+    pipelineInfo.pColorBlendState = colorBlending.address;
+    pipelineInfo.layout = pipelineLayout;
+    pipelineInfo.renderPass = renderPass;
+    pipelineInfo.subpass = 0;
+    pipelineInfo.basePipelineHandle = 0;
+    pipelineInfo.basePipelineIndex = -1;
+
+    any pipeline = 0;
+    result = vk.vkCreateGraphicsPipelines(device, 0, 1, pipelineInfo.address, 0, pipeline.address);
+
+    vk.vkDestroyShaderModule(device, vertModule, 0);
+    vk.vkDestroyShaderModule(device, fragModule, 0);
+
+    if (result != VK_SUCCESS) {
+        std.print("Failed to create graphics pipeline!\n");
+        std.exit(1);
+    }
+    std.print("Graphics pipeline created.\n");
+
+    // ---- framebuffers ----
+    any* framebuffers = libc.malloc(imageCount * 8);
+    int fb = 0;
+    while (fb < imageCount) {
+        any[] attachments = {imageViews[fb]};
+
+        vk_framebuffer_create_info framebufferInfo;
+        framebufferInfo.sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO;
+        framebufferInfo.renderPass = renderPass;
+        framebufferInfo.attachmentCount = 1;
+        framebufferInfo.pAttachments = attachments;
+        framebufferInfo.width = extentWidth;
+        framebufferInfo.height = extentHeight;
+        framebufferInfo.layers = 1;
+
+        any framebuffer = 0;
+        vk.vkCreateFramebuffer(device, framebufferInfo.address, 0, framebuffer.address);
+        framebuffers[fb] = framebuffer;
+
+        fb += 1;
+    }
+    std.print("Framebuffers created.\n");
+
+    // ---- command pool + buffers (pre-recorded once) ----
+    vk_command_pool_create_info poolInfo;
+    poolInfo.sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO;
+    poolInfo.queueFamilyIndex = graphicsFamily;
+
+    any commandPool = 0;
+    vk.vkCreateCommandPool(device, poolInfo.address, 0, commandPool.address);
+
+    any* commandBuffers = libc.malloc(imageCount * 8);
+
+    vk_command_buffer_allocate_info allocInfo;
+    allocInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
+    allocInfo.commandPool = commandPool;
+    allocInfo.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
+    allocInfo.commandBufferCount = imageCount;
+    vk.vkAllocateCommandBuffers(device, allocInfo.address, commandBuffers);
+
+    vk_clear_value clearColor;
+    clearColor.r = 0.01;
+    clearColor.g = 0.01;
+    clearColor.b = 0.03;
+    clearColor.a = 1.0;
+
+    int cb = 0;
+    while (cb < imageCount) {
+        any commandBuffer = commandBuffers[cb];
+
+        vk_command_buffer_begin_info beginInfo;
+        beginInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
+        vk.vkBeginCommandBuffer(commandBuffer, beginInfo.address);
+
+        vk_render_pass_begin_info renderPassBegin;
+        renderPassBegin.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
+        renderPassBegin.renderPass = renderPass;
+        renderPassBegin.framebuffer = framebuffers[cb];
+        renderPassBegin.renderArea.offset.x = 0;
+        renderPassBegin.renderArea.offset.y = 0;
+        renderPassBegin.renderArea.extent.width = extentWidth;
+        renderPassBegin.renderArea.extent.height = extentHeight;
+        renderPassBegin.clearValueCount = 1;
+        renderPassBegin.pClearValues = clearColor.address;
+
+        vk.vkCmdBeginRenderPass(commandBuffer, renderPassBegin.address, VK_SUBPASS_CONTENTS_INLINE);
+        vk.vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
+        vk.vkCmdDraw(commandBuffer, 3, 1, 0, 0);
+        vk.vkCmdEndRenderPass(commandBuffer);
+
+        vk.vkEndCommandBuffer(commandBuffer);
+
+        cb += 1;
+    }
+    std.print("Command buffers recorded.\n");
+
+    // ---- sync objects (2 frames in flight) ----
+    vk_semaphore_create_info semInfo;
+    semInfo.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO;
+
+    vk_fence_create_info fenceInfo;
+    fenceInfo.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
+    fenceInfo.flags = VK_FENCE_CREATE_SIGNALED_BIT;
+
+    any[] imageAvailable = {0, 0};
+    any[] renderFinished = {0, 0};
+    any[] inFlightFence = {0, 0};
+
+    int sf = 0;
+    while (sf < 2) {
+        vk.vkCreateSemaphore(device, semInfo.address, 0, imageAvailable[sf].address);
+        vk.vkCreateSemaphore(device, semInfo.address, 0, renderFinished[sf].address);
+        vk.vkCreateFence(device, fenceInfo.address, 0, inFlightFence[sf].address);
+        sf += 1;
+    }
+    std.print("Sync objects created.\n");
+
+    std.print("Setup complete, rendering triangle!\n");
+
+    // ---- main loop ----
+    int currentFrame = 0;
+    while (glfw.glfwWindowShouldClose(window) == 0) {
+        glfw.glfwPollEvents();
+
+        vk.vkWaitForFences(device, 1, inFlightFence[currentFrame].address, VK_TRUE, 1000000000);
+
+        int imageIndex = 0;
+        int acquireResult = vk.vkAcquireNextImageKHR(device, swapchain, 1000000000, imageAvailable[currentFrame], 0, imageIndex.address);
+
+        if (acquireResult == VK_SUCCESS || acquireResult == VK_SUBOPTIMAL_KHR) {
+            vk.vkResetFences(device, 1, inFlightFence[currentFrame].address);
+
+            int32 waitStage = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+
+            vk_submit_info submitInfo;
+            submitInfo.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
+            submitInfo.waitSemaphoreCount = 1;
+            submitInfo.pWaitSemaphores = imageAvailable[currentFrame].address;
+            submitInfo.pWaitDstStageMask = waitStage.address;
+            submitInfo.commandBufferCount = 1;
+            submitInfo.pCommandBuffers = commandBuffers[imageIndex].address;
+            submitInfo.signalSemaphoreCount = 1;
+            submitInfo.pSignalSemaphores = renderFinished[currentFrame].address;
+
+            vk.vkQueueSubmit(graphicsQueue, 1, submitInfo.address, inFlightFence[currentFrame]);
+
+            vk_present_info presentInfo;
+            presentInfo.sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR;
+            presentInfo.waitSemaphoreCount = 1;
+            presentInfo.pWaitSemaphores = renderFinished[currentFrame].address;
+            presentInfo.swapchainCount = 1;
+            presentInfo.pSwapchains = swapchain.address;
+            presentInfo.pImageIndices = imageIndex.address;
+
+            vk.vkQueuePresentKHR(presentQueue, presentInfo.address);
+
+            currentFrame = (currentFrame + 1) % 2;
+        }
+
+        if (glfw.glfwGetKey(window, KEY_ESCAPE) == PRESS) {
+            std.print("Escape pressed, closing...\n");
+            vk.vkDeviceWaitIdle(device);
+            glfw.glfwDestroyWindow(window);
+            glfw.glfwTerminate();
+            std.exit(0);
+        }
+    }
+
+    vk.vkDeviceWaitIdle(device);
+    glfw.glfwDestroyWindow(window);
+    glfw.glfwTerminate();
+    std.print("Done!\n");
+}

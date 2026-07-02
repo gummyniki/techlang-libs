@@ -1,0 +1,10 @@
+// vulkan_constants.tec - result codes returned by vk_init() in vulkan.tec
+
+enum VulkanInitResult = {
+    VK_INIT_OK = 0,
+    VK_INIT_NO_INSTANCE = 1,
+    VK_INIT_NO_SURFACE = 2,
+    VK_INIT_NO_DEVICE = 3,
+    VK_INIT_NO_SWAPCHAIN = 4,
+    VK_INIT_NO_PIPELINE = 5,
+}

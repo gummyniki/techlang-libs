@@ -1,0 +1,85 @@
+// vulkan.tec - direct 1:1 bindings to the real Vulkan C ABI (libvulkan.so).
+//
+// Every Vulkan struct pointer argument here is typed "any" - callers pass
+// `myStruct.address`, which is exactly the same bare pointer a C caller
+// would pass, so no shim/wrapper logic is needed. Vulkan handles
+// (VkInstance, VkDevice, VkImage, ...) are themselves opaque pointer-sized
+// values and are also represented as "any". Counts/enums/flags are "int32"
+// (matching uint32_t/VkFlags/enum - all 4 bytes), and the couple of
+// genuinely 64-bit fields (timeouts, VkDeviceSize) are "int64".
+//
+// See vulkan_types.tec for the struct layouts and vulkan_constants.tec for
+// the enum/flag values. Compile with: techlang main.tec -l glfw -l vulkan
+
+!import(vulkan_types.tec) as vkt;
+!import(vulkan_constants.tec) as vkc;
+
+// instance
+function vkCreateInstance(any pCreateInfo, any pAllocator, any pInstance) returns int extern "vkCreateInstance";
+function vkDestroyInstance(any instance, any pAllocator) returns none extern "vkDestroyInstance";
+
+// physical devices / queues
+function vkEnumeratePhysicalDevices(any instance, any pCount, any pDevices) returns int extern "vkEnumeratePhysicalDevices";
+function vkGetPhysicalDeviceQueueFamilyProperties(any device, any pCount, any pProperties) returns none extern "vkGetPhysicalDeviceQueueFamilyProperties";
+function vkGetPhysicalDeviceSurfaceSupportKHR(any device, int32 queueFamilyIndex, any surface, any pSupported) returns int extern "vkGetPhysicalDeviceSurfaceSupportKHR";
+
+// logical device
+function vkCreateDevice(any physicalDevice, any pCreateInfo, any pAllocator, any pDevice) returns int extern "vkCreateDevice";
+function vkDestroyDevice(any device, any pAllocator) returns none extern "vkDestroyDevice";
+function vkGetDeviceQueue(any device, int32 queueFamilyIndex, int32 queueIndex, any pQueue) returns none extern "vkGetDeviceQueue";
+function vkDeviceWaitIdle(any device) returns int extern "vkDeviceWaitIdle";
+
+// surface / swapchain
+function vkDestroySurfaceKHR(any instance, any surface, any pAllocator) returns none extern "vkDestroySurfaceKHR";
+function vkGetPhysicalDeviceSurfaceCapabilitiesKHR(any device, any surface, any pCapabilities) returns int extern "vkGetPhysicalDeviceSurfaceCapabilitiesKHR";
+function vkGetPhysicalDeviceSurfaceFormatsKHR(any device, any surface, any pCount, any pFormats) returns int extern "vkGetPhysicalDeviceSurfaceFormatsKHR";
+function vkGetPhysicalDeviceSurfacePresentModesKHR(any device, any surface, any pCount, any pModes) returns int extern "vkGetPhysicalDeviceSurfacePresentModesKHR";
+function vkCreateSwapchainKHR(any device, any pCreateInfo, any pAllocator, any pSwapchain) returns int extern "vkCreateSwapchainKHR";
+function vkDestroySwapchainKHR(any device, any swapchain, any pAllocator) returns none extern "vkDestroySwapchainKHR";
+function vkGetSwapchainImagesKHR(any device, any swapchain, any pCount, any pImages) returns int extern "vkGetSwapchainImagesKHR";
+function vkAcquireNextImageKHR(any device, any swapchain, int64 timeout, any semaphore, any fence, any pImageIndex) returns int extern "vkAcquireNextImageKHR";
+function vkQueuePresentKHR(any queue, any pPresentInfo) returns int extern "vkQueuePresentKHR";
+
+// image views
+function vkCreateImageView(any device, any pCreateInfo, any pAllocator, any pView) returns int extern "vkCreateImageView";
+function vkDestroyImageView(any device, any imageView, any pAllocator) returns none extern "vkDestroyImageView";
+
+// render pass
+function vkCreateRenderPass(any device, any pCreateInfo, any pAllocator, any pRenderPass) returns int extern "vkCreateRenderPass";
+function vkDestroyRenderPass(any device, any renderPass, any pAllocator) returns none extern "vkDestroyRenderPass";
+
+// shaders / pipeline
+function vkCreateShaderModule(any device, any pCreateInfo, any pAllocator, any pShaderModule) returns int extern "vkCreateShaderModule";
+function vkDestroyShaderModule(any device, any shaderModule, any pAllocator) returns none extern "vkDestroyShaderModule";
+function vkCreatePipelineLayout(any device, any pCreateInfo, any pAllocator, any pPipelineLayout) returns int extern "vkCreatePipelineLayout";
+function vkDestroyPipelineLayout(any device, any pipelineLayout, any pAllocator) returns none extern "vkDestroyPipelineLayout";
+function vkCreateGraphicsPipelines(any device, any pipelineCache, int32 createInfoCount, any pCreateInfos, any pAllocator, any pPipelines) returns int extern "vkCreateGraphicsPipelines";
+function vkDestroyPipeline(any device, any pipeline, any pAllocator) returns none extern "vkDestroyPipeline";
+
+// framebuffers
+function vkCreateFramebuffer(any device, any pCreateInfo, any pAllocator, any pFramebuffer) returns int extern "vkCreateFramebuffer";
+function vkDestroyFramebuffer(any device, any framebuffer, any pAllocator) returns none extern "vkDestroyFramebuffer";
+
+// command pool / buffers
+function vkCreateCommandPool(any device, any pCreateInfo, any pAllocator, any pCommandPool) returns int extern "vkCreateCommandPool";
+function vkDestroyCommandPool(any device, any commandPool, any pAllocator) returns none extern "vkDestroyCommandPool";
+function vkAllocateCommandBuffers(any device, any pAllocateInfo, any pCommandBuffers) returns int extern "vkAllocateCommandBuffers";
+function vkBeginCommandBuffer(any commandBuffer, any pBeginInfo) returns int extern "vkBeginCommandBuffer";
+function vkEndCommandBuffer(any commandBuffer) returns int extern "vkEndCommandBuffer";
+
+// command buffer recording
+function vkCmdBeginRenderPass(any commandBuffer, any pRenderPassBegin, int32 contents) returns none extern "vkCmdBeginRenderPass";
+function vkCmdBindPipeline(any commandBuffer, int32 pipelineBindPoint, any pipeline) returns none extern "vkCmdBindPipeline";
+function vkCmdDraw(any commandBuffer, int32 vertexCount, int32 instanceCount, int32 firstVertex, int32 firstInstance) returns none extern "vkCmdDraw";
+function vkCmdEndRenderPass(any commandBuffer) returns none extern "vkCmdEndRenderPass";
+
+// sync objects
+function vkCreateSemaphore(any device, any pCreateInfo, any pAllocator, any pSemaphore) returns int extern "vkCreateSemaphore";
+function vkDestroySemaphore(any device, any semaphore, any pAllocator) returns none extern "vkDestroySemaphore";
+function vkCreateFence(any device, any pCreateInfo, any pAllocator, any pFence) returns int extern "vkCreateFence";
+function vkDestroyFence(any device, any fence, any pAllocator) returns none extern "vkDestroyFence";
+function vkWaitForFences(any device, int32 fenceCount, any pFences, int32 waitAll, int64 timeout) returns int extern "vkWaitForFences";
+function vkResetFences(any device, int32 fenceCount, any pFences) returns int extern "vkResetFences";
+
+// submit / present
+function vkQueueSubmit(any queue, int32 submitCount, any pSubmits, any fence) returns int extern "vkQueueSubmit";

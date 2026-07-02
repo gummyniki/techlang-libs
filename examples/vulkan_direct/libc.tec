@@ -1,0 +1,12 @@
+// libc.tec - minimal direct libc bindings, used to load compiled SPIR-V
+// (.spv) shader binaries into memory at runtime. This avoids embedding the
+// shader bytes at compile time - it's the same fopen/fread/fclose any C
+// program would use, just bound directly instead of through a shim.
+
+function fopen(string path, string mode) returns any extern "fopen";
+function fclose(any stream) returns int extern "fclose";
+function fread(any ptr, int64 size, int64 count, any stream) returns int64 extern "fread";
+function fseek(any stream, int64 offset, int32 whence) returns int32 extern "fseek";
+function ftell(any stream) returns int64 extern "ftell";
+function malloc(int64 size) returns any extern "malloc";
+function free(any ptr) returns none extern "free";

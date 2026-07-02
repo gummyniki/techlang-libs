@@ -1,0 +1,25 @@
+// glfw_constants.tec - GLFW constants
+
+enum GLFWKeys = {
+    KEY_ESCAPE = 256,
+    KEY_ENTER = 257,
+    KEY_W = 87,
+    KEY_A = 65,
+    KEY_S = 83,
+    KEY_D = 68,
+    KEY_SPACE = 32
+}
+
+enum GLFWActions = {
+    RELEASE = 0,
+    PRESS = 1,
+    REPEAT = 2
+}
+
+enum GLFWHints = {
+    RESIZABLE = 0x00020003,
+    VISIBLE = 0x00020004,
+    DECORATED = 0x00020005,
+    CLIENT_API = 0x00022001,
+    NO_API = 0
+}

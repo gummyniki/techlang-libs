@@ -1,0 +1,427 @@
+// vulkan_types.tec - Vulkan struct layouts for Techlang, matching the real
+// C ABI field order/types in vulkan_core.h exactly.
+//
+// Handles (VkInstance, VkDevice, VkImage, ...) are all opaque pointer-sized
+// values in the real API, so they're represented here as "any". Every
+// pointer field (pNext, pQueueCreateInfos, pAttachments, ...) is also "any" -
+// we only ever WRITE these fields (pointing them at a local variable/array
+// we already have), never read back through them, so there's no need to
+// track a more specific pointee type for them.
+//
+// Declaration order matters: a struct that embeds another by value (not by
+// pointer) must come after the struct it embeds.
+
+struct vk_extent_2d = {
+    int32 width;
+    int32 height;
+}
+
+struct vk_extent_3d = {
+    int32 width;
+    int32 height;
+    int32 depth;
+}
+
+struct vk_offset_2d = {
+    int32 x;
+    int32 y;
+}
+
+struct vk_rect_2d = {
+    vk_offset_2d offset;
+    vk_extent_2d extent;
+}
+
+struct vk_component_mapping = {
+    int32 r;
+    int32 g;
+    int32 b;
+    int32 a;
+}
+
+struct vk_image_subresource_range = {
+    int32 aspectMask;
+    int32 baseMipLevel;
+    int32 levelCount;
+    int32 baseArrayLayer;
+    int32 layerCount;
+}
+
+struct vk_queue_family_properties = {
+    int32 queueFlags;
+    int32 queueCount;
+    int32 timestampValidBits;
+    vk_extent_3d minImageTransferGranularity;
+}
+
+struct vk_surface_capabilities = {
+    int32 minImageCount;
+    int32 maxImageCount;
+    vk_extent_2d currentExtent;
+    vk_extent_2d minImageExtent;
+    vk_extent_2d maxImageExtent;
+    int32 maxImageArrayLayers;
+    int32 supportedTransforms;
+    int32 currentTransform;
+    int32 supportedCompositeAlpha;
+    int32 supportedUsageFlags;
+}
+
+struct vk_surface_format = {
+    int32 format;
+    int32 colorSpace;
+}
+
+// matches VkClearColorValue.float32[4] byte-for-byte (4 consecutive floats)
+struct vk_clear_value = {
+    float r;
+    float g;
+    float b;
+    float a;
+}
+
+struct vk_application_info = {
+    int32 sType;
+    any pNext;
+    string pApplicationName;
+    int32 applicationVersion;
+    string pEngineName;
+    int32 engineVersion;
+    int32 apiVersion;
+}
+
+struct vk_instance_create_info = {
+    int32 sType;
+    any pNext;
+    int32 flags;
+    any pApplicationInfo;
+    int32 enabledLayerCount;
+    any ppEnabledLayerNames;
+    int32 enabledExtensionCount;
+    any ppEnabledExtensionNames;
+}
+
+struct vk_device_queue_create_info = {
+    int32 sType;
+    any pNext;
+    int32 flags;
+    int32 queueFamilyIndex;
+    int32 queueCount;
+    any pQueuePriorities;
+}
+
+struct vk_device_create_info = {
+    int32 sType;
+    any pNext;
+    int32 flags;
+    int32 queueCreateInfoCount;
+    any pQueueCreateInfos;
+    int32 enabledLayerCount;
+    any ppEnabledLayerNames;
+    int32 enabledExtensionCount;
+    any ppEnabledExtensionNames;
+    any pEnabledFeatures;
+}
+
+struct vk_swapchain_create_info = {
+    int32 sType;
+    any pNext;
+    int32 flags;
+    any surface;
+    int32 minImageCount;
+    int32 imageFormat;
+    int32 imageColorSpace;
+    vk_extent_2d imageExtent;
+    int32 imageArrayLayers;
+    int32 imageUsage;
+    int32 imageSharingMode;
+    int32 queueFamilyIndexCount;
+    any pQueueFamilyIndices;
+    int32 preTransform;
+    int32 compositeAlpha;
+    int32 presentMode;
+    int32 clipped;
+    any oldSwapchain;
+}
+
+struct vk_image_view_create_info = {
+    int32 sType;
+    any pNext;
+    int32 flags;
+    any image;
+    int32 viewType;
+    int32 format;
+    vk_component_mapping components;
+    vk_image_subresource_range subresourceRange;
+}
+
+struct vk_attachment_description = {
+    int32 flags;
+    int32 format;
+    int32 samples;
+    int32 loadOp;
+    int32 storeOp;
+    int32 stencilLoadOp;
+    int32 stencilStoreOp;
+    int32 initialLayout;
+    int32 finalLayout;
+}
+
+struct vk_attachment_reference = {
+    int32 attachment;
+    int32 layout;
+}
+
+struct vk_subpass_description = {
+    int32 flags;
+    int32 pipelineBindPoint;
+    int32 inputAttachmentCount;
+    any pInputAttachments;
+    int32 colorAttachmentCount;
+    any pColorAttachments;
+    any pResolveAttachments;
+    any pDepthStencilAttachment;
+    int32 preserveAttachmentCount;
+    any pPreserveAttachments;
+}
+
+struct vk_subpass_dependency = {
+    int32 srcSubpass;
+    int32 dstSubpass;
+    int32 srcStageMask;
+    int32 dstStageMask;
+    int32 srcAccessMask;
+    int32 dstAccessMask;
+    int32 dependencyFlags;
+}
+
+struct vk_render_pass_create_info = {
+    int32 sType;
+    any pNext;
+    int32 flags;
+    int32 attachmentCount;
+    any pAttachments;
+    int32 subpassCount;
+    any pSubpasses;
+    int32 dependencyCount;
+    any pDependencies;
+}
+
+struct vk_shader_module_create_info = {
+    int32 sType;
+    any pNext;
+    int32 flags;
+    int64 codeSize;
+    any pCode;
+}
+
+struct vk_pipeline_shader_stage_create_info = {
+    int32 sType;
+    any pNext;
+    int32 flags;
+    int32 stage;
+    any module;
+    string pName;
+    any pSpecializationInfo;
+}
+
+struct vk_pipeline_vertex_input_state_create_info = {
+    int32 sType;
+    any pNext;
+    int32 flags;
+    int32 vertexBindingDescriptionCount;
+    any pVertexBindingDescriptions;
+    int32 vertexAttributeDescriptionCount;
+    any pVertexAttributeDescriptions;
+}
+
+struct vk_pipeline_input_assembly_state_create_info = {
+    int32 sType;
+    any pNext;
+    int32 flags;
+    int32 topology;
+    int32 primitiveRestartEnable;
+}
+
+struct vk_viewport = {
+    float x;
+    float y;
+    float width;
+    float height;
+    float minDepth;
+    float maxDepth;
+}
+
+struct vk_pipeline_viewport_state_create_info = {
+    int32 sType;
+    any pNext;
+    int32 flags;
+    int32 viewportCount;
+    any pViewports;
+    int32 scissorCount;
+    any pScissors;
+}
+
+struct vk_pipeline_rasterization_state_create_info = {
+    int32 sType;
+    any pNext;
+    int32 flags;
+    int32 depthClampEnable;
+    int32 rasterizerDiscardEnable;
+    int32 polygonMode;
+    int32 cullMode;
+    int32 frontFace;
+    int32 depthBiasEnable;
+    float depthBiasConstantFactor;
+    float depthBiasClamp;
+    float depthBiasSlopeFactor;
+    float lineWidth;
+}
+
+struct vk_pipeline_multisample_state_create_info = {
+    int32 sType;
+    any pNext;
+    int32 flags;
+    int32 rasterizationSamples;
+    int32 sampleShadingEnable;
+    float minSampleShading;
+    any pSampleMask;
+    int32 alphaToCoverageEnable;
+    int32 alphaToOneEnable;
+}
+
+struct vk_pipeline_color_blend_attachment_state = {
+    int32 blendEnable;
+    int32 srcColorBlendFactor;
+    int32 dstColorBlendFactor;
+    int32 colorBlendOp;
+    int32 srcAlphaBlendFactor;
+    int32 dstAlphaBlendFactor;
+    int32 alphaBlendOp;
+    int32 colorWriteMask;
+}
+
+struct vk_pipeline_color_blend_state_create_info = {
+    int32 sType;
+    any pNext;
+    int32 flags;
+    int32 logicOpEnable;
+    int32 logicOp;
+    int32 attachmentCount;
+    any pAttachments;
+    float blendConstantR;
+    float blendConstantG;
+    float blendConstantB;
+    float blendConstantA;
+}
+
+struct vk_pipeline_layout_create_info = {
+    int32 sType;
+    any pNext;
+    int32 flags;
+    int32 setLayoutCount;
+    any pSetLayouts;
+    int32 pushConstantRangeCount;
+    any pPushConstantRanges;
+}
+
+struct vk_graphics_pipeline_create_info = {
+    int32 sType;
+    any pNext;
+    int32 flags;
+    int32 stageCount;
+    any pStages;
+    any pVertexInputState;
+    any pInputAssemblyState;
+    any pTessellationState;
+    any pViewportState;
+    any pRasterizationState;
+    any pMultisampleState;
+    any pDepthStencilState;
+    any pColorBlendState;
+    any pDynamicState;
+    any layout;
+    any renderPass;
+    int32 subpass;
+    any basePipelineHandle;
+    int32 basePipelineIndex;
+}
+
+struct vk_framebuffer_create_info = {
+    int32 sType;
+    any pNext;
+    int32 flags;
+    any renderPass;
+    int32 attachmentCount;
+    any pAttachments;
+    int32 width;
+    int32 height;
+    int32 layers;
+}
+
+struct vk_command_pool_create_info = {
+    int32 sType;
+    any pNext;
+    int32 flags;
+    int32 queueFamilyIndex;
+}
+
+struct vk_command_buffer_allocate_info = {
+    int32 sType;
+    any pNext;
+    any commandPool;
+    int32 level;
+    int32 commandBufferCount;
+}
+
+struct vk_command_buffer_begin_info = {
+    int32 sType;
+    any pNext;
+    int32 flags;
+    any pInheritanceInfo;
+}
+
+struct vk_render_pass_begin_info = {
+    int32 sType;
+    any pNext;
+    any renderPass;
+    any framebuffer;
+    vk_rect_2d renderArea;
+    int32 clearValueCount;
+    any pClearValues;
+}
+
+struct vk_semaphore_create_info = {
+    int32 sType;
+    any pNext;
+    int32 flags;
+}
+
+struct vk_fence_create_info = {
+    int32 sType;
+    any pNext;
+    int32 flags;
+}
+
+struct vk_submit_info = {
+    int32 sType;
+    any pNext;
+    int32 waitSemaphoreCount;
+    any pWaitSemaphores;
+    any pWaitDstStageMask;
+    int32 commandBufferCount;
+    any pCommandBuffers;
+    int32 signalSemaphoreCount;
+    any pSignalSemaphores;
+}
+
+struct vk_present_info = {
+    int32 sType;
+    any pNext;
+    int32 waitSemaphoreCount;
+    any pWaitSemaphores;
+    int32 swapchainCount;
+    any pSwapchains;
+    any pImageIndices;
+    any pResults;
+}

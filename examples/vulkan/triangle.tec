@@ -1,0 +1,52 @@
+!import(std.tec) as std;
+!import(glfw.tec) as glfw;
+!import(glfw_constants.tec) as glfwk;
+!import(vulkan.tec) as vk;
+!import(vulkan_constants.tec) as vkk;
+
+function main() returns none {
+    if (glfw.glfwInit() == 0) {
+        std.print("Failed to init GLFW!");
+        std.exit(1);
+    }
+
+    glfw.glfwWindowHint(CLIENT_API, NO_API);
+
+    any window = glfw.glfwCreateWindow(800, 600, "Techlang Vulkan Triangle", 0, 0);
+
+    if (window == 0) {
+        std.print("Failed to create window!");
+        glfw.glfwTerminate();
+        std.exit(1);
+    }
+
+    int initResult = vk.vk_init(window);
+    if (initResult != VK_INIT_OK) {
+        std.print("Failed to init Vulkan!");
+        glfw.glfwDestroyWindow(window);
+        glfw.glfwTerminate();
+        std.exit(1);
+    }
+
+    std.print("Window created, rendering triangle!");
+
+    while (glfw.glfwWindowShouldClose(window) == 0) {
+        glfw.glfwPollEvents();
+        vk.vk_draw_frame();
+
+        if (glfw.glfwGetKey(window, KEY_ESCAPE) == PRESS) {
+            std.print("Escape pressed, closing...");
+            vk.vk_wait_idle();
+            vk.vk_cleanup();
+            glfw.glfwDestroyWindow(window);
+            glfw.glfwTerminate();
+            std.exit(0);
+        }
+    }
+
+    vk.vk_wait_idle();
+    vk.vk_cleanup();
+    glfw.glfwDestroyWindow(window);
+    glfw.glfwTerminate();
+    std.print("Done!");
+}

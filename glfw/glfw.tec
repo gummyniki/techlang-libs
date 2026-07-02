@@ -1,0 +1,26 @@
+// glfw.tec - GLFW bindings for Techlang
+
+// init/terminate
+function glfwInit() returns int extern "glfwInit";
+function glfwTerminate() returns none extern "glfwTerminate";
+
+// window management
+function glfwCreateWindow(int width, int height, string title, any monitor, any share) returns any extern "glfwCreateWindow";
+function glfwDestroyWindow(any window) returns none extern "glfwDestroyWindow";
+function glfwWindowShouldClose(any window) returns int extern "glfwWindowShouldClose";
+function glfwPollEvents() returns none extern "glfwPollEvents";
+function glfwSwapBuffers(any window) returns none extern "glfwSwapBuffers";
+
+// window hints
+function glfwWindowHint(int hint, int value) returns none extern "glfwWindowHint";
+
+// input
+function glfwGetKey(any window, int key) returns int extern "glfwGetKey";
+
+// time
+function glfwGetTime() returns double extern "glfwGetTime";
+
+// vulkan support
+function glfwVulkanSupported() returns int extern "glfwVulkanSupported";
+function glfwGetRequiredInstanceExtensions(any count) returns any extern "glfwGetRequiredInstanceExtensions";
+function glfwCreateWindowSurface(any instance, any window, any allocator, any surface) returns int extern "glfwCreateWindowSurface";
